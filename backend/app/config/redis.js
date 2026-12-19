@@ -141,35 +141,37 @@ export function getRedisClient() {
   return _client;
 }
 
+// Connections reused by every Bull queue in this process, keyed by Bull type.
+const _sharedBullClients = {};
+
 /**
  * Bull passes (type, config) where config is merged from options.redis.
- * Mirrors bull/lib/queue.js defaults and attaches the same error handler.
+ *
+ * "client" and "subscriber" connections are shared by all queues to stay within
+ * small Redis connection limits. "bclient" runs blocking commands, so each
+ * queue needs its own.
  */
 export function createBullRedisClient(type, config) {
-  let client;
-  if (typeof config === "string") {
-    client = new Redis(config, {
-      lazyConnect: true,
-      maxRetriesPerRequest: null,
-      retryStrategy(times) {
-        if (times > 20) return null;
-        return Math.min(times * 200, 3000);
-      },
-    });
-  } else if (["bclient", "subscriber"].includes(type)) {
-    client = new Redis({
-      ...config,
-      lazyConnect: true,
-      maxRetriesPerRequest: null,
-    });
-  } else {
-    client = new Redis({
-      ...config,
-      lazyConnect: true,
-      maxRetriesPerRequest: null,
-    });
-  }
+  const shareable = type === "client" || type === "subscriber";
+  if (shareable && _sharedBullClients[type]) return _sharedBullClients[type];
+
+  const options = {
+    lazyConnect: true,
+    maxRetriesPerRequest: null,
+    // Bull throws if this is enabled on "bclient" or "subscriber" connections.
+    enableReadyCheck: false,
+  };
+  const client =
+    typeof config === "string"
+      ? new Redis(config, { ...urlOptions(), ...options })
+      : new Redis({ ...config, ...options });
+
   attachRedisErrorHandler(client);
+  if (shareable) {
+    // Each queue adds its own listeners to the shared connection.
+    client.setMaxListeners(0);
+    _sharedBullClients[type] = client;
+  }
   return client;
 }
 
