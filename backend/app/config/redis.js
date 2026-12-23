@@ -105,10 +105,12 @@ function standaloneOptions() {
     password: process.env.REDIS_PASSWORD || undefined,
     lazyConnect: true,
     enableReadyCheck: true,
-    maxRetriesPerRequest: null,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 5000,
+    commandTimeout: 2000,
     retryStrategy(times) {
-      if (times > 20) return null;
-      return Math.min(times * 200, 3000);
+      return Math.min(times * 500, 15000);
     },
   };
 }
@@ -116,10 +118,13 @@ function standaloneOptions() {
 function urlOptions() {
   return {
     lazyConnect: true,
-    maxRetriesPerRequest: null,
+    enableReadyCheck: true,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 5000,
+    commandTimeout: 2000,
     retryStrategy(times) {
-      if (times > 20) return null;
-      return Math.min(times * 200, 3000);
+      return Math.min(times * 500, 15000);
     },
   };
 }

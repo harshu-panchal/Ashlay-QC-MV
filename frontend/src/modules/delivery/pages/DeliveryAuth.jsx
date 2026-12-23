@@ -10,6 +10,9 @@ import {
   Bike,
   ChevronDown,
   Mail,
+  Lock,
+  Eye,
+  EyeOff,
   MapPin,
   FileText,
   Upload,
@@ -41,16 +44,18 @@ const DeliveryAuth = () => {
 
   // mode: "login" | "signup"
   const [mode, setMode] = useState("login");
-  const [step, setStep] = useState("form"); // "form" | "otp"
 
   // Login state
-  const [loginPhone, setLoginPhone] = useState("");
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   // Signup state
   const [signupStep, setSignupStep] = useState(1);
   const [signupName, setSignupName] = useState("");
   const [signupPhone, setSignupPhone] = useState("");
   const [signupEmail, setSignupEmail] = useState("");
+  const [signupPassword, setSignupPassword] = useState("");
   const [signupAddress, setSignupAddress] = useState("");
   const [signupVehicle, setSignupVehicle] = useState("bike");
   const [signupVehicleNumber, setSignupVehicleNumber] = useState("");
@@ -69,11 +74,7 @@ const DeliveryAuth = () => {
   const [panFile, setPanFile] = useState(null);
   const [dlFile, setDlFile] = useState(null);
 
-  // OTP state
-  const [otp, setOtp] = useState(["", "", "", ""]);
-  const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [timer, setTimer] = useState(30);
 
   // OCR States
   const [isScanning, setIsScanning] = useState(false);
@@ -81,14 +82,6 @@ const DeliveryAuth = () => {
   const [dlVerified, setDlVerified] = useState(null);
   const [panVerified, setPanVerified] = useState(null);
   const [aadharVerified, setAadharVerified] = useState(null);
-
-  useEffect(() => {
-    let interval;
-    if (step === "otp" && timer > 0) {
-      interval = setInterval(() => setTimer((prev) => prev - 1), 1000);
-    }
-    return () => clearInterval(interval);
-  }, [step, timer]);
 
   const performOCR = async (file, type) => {
     setIsScanning(true);
@@ -204,18 +197,28 @@ const DeliveryAuth = () => {
     else { setAadharFile(null); setAadharVerified(null); }
   };
 
-  const handleSendOtp = async () => {
+  const handleAuthSubmit = async () => {
     try {
       setLoading(true);
       if (mode === "login") {
-        if (!loginPhone || loginPhone.length < 10) {
-          toast.error("Please enter a valid 10-digit phone number");
+        const email = loginEmail.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          toast.error("Please enter a valid email address");
           return;
         }
-        const res = await deliveryApi.sendLoginOtp({ phone: loginPhone });
-        toast.success(res.data?.message || "OTP sent!");
+        if (!loginPassword || loginPassword.length < 6) {
+          toast.error("Please enter your password (min 6 characters)");
+          return;
+        }
+        const res = await deliveryApi.login({ email, password: loginPassword });
+        const { token, delivery } = res.data.result;
+        login({ ...delivery, token, role: "delivery" });
+        toast.success("Welcome back! Redirecting to dashboard...");
+        navigate("/delivery/dashboard");
       } else {
         if (!signupName.trim()) { toast.error("Please enter your name"); return; }
+        if (!signupEmail.trim()) { toast.error("Please enter your email"); return; }
+        if (!signupPassword || signupPassword.length < 6) { toast.error("Password must be at least 6 characters"); return; }
         if (!signupPhone || signupPhone.length < 10) { toast.error("Please enter a valid 10-digit phone number"); return; }
         if (!profileImageFile) { toast.error("Please upload your profile photo"); return; }
 
@@ -223,7 +226,8 @@ const DeliveryAuth = () => {
         formData.append("name", signupName.trim());
         formData.append("phone", signupPhone);
         formData.append("vehicleType", signupVehicle);
-        formData.append("email", signupEmail);
+        formData.append("email", signupEmail.trim().toLowerCase());
+        formData.append("password", signupPassword);
         formData.append("address", signupAddress);
         formData.append("vehicleNumber", signupVehicleNumber);
         formData.append("drivingLicenseNumber", signupDLNumber);
@@ -236,66 +240,30 @@ const DeliveryAuth = () => {
         if (panFile) formData.append("pan", panFile);
         if (dlFile) formData.append("dl", dlFile);
 
-        const res = await deliveryApi.sendSignupOtp(formData);
-        toast.success(res.data?.message || "OTP sent!");
+        const res = await deliveryApi.signup(formData);
+        const { token, delivery } = res.data.result;
+        login({ ...delivery, token, role: "delivery" });
+        toast.success("Registration successful! Redirecting to dashboard...");
+        navigate("/delivery/dashboard");
       }
-      setOtp(["", "", "", ""]);
-      setTimer(30);
-      setStep("otp");
     } catch (error) {
       console.error(error);
-      toast.error(error.response?.data?.message || "Failed to send OTP");
+      toast.error(error.response?.data?.message || "Authentication failed");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    if (otp.some((d) => d === "") || !agreed) return;
-    setLoading(true);
-    try {
-      const phone = mode === "login" ? loginPhone : signupPhone;
-      const otpString = otp.join("");
-      const response = await deliveryApi.verifyOtp({ phone, otp: otpString });
-      const { token, delivery } = response.data.result;
-
-      login({ ...delivery, token, role: "delivery" });
-
-      toast.success("Welcome! Redirecting to dashboard...");
-      navigate("/delivery/dashboard");
-    } catch (error) {
-      console.error(error);
-      toast.error(error.response?.data?.message || "Invalid OTP");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleOtpChange = (index, value) => {
-    if (isNaN(value)) return;
-    const newOtp = [...otp];
-    newOtp[index] = value;
-    setOtp(newOtp);
-    if (value && index < 3) {
-      document.getElementById(`otp-${index + 1}`)?.focus();
-    }
-  };
-
-  const handleKeyDown = (index, e) => {
-    if (e.key === "Backspace" && !otp[index] && index > 0) {
-      document.getElementById(`otp-${index - 1}`)?.focus();
     }
   };
 
   const switchMode = (newMode) => {
     setMode(newMode);
-    setStep("form");
-    setOtp(["", "", "", ""]);
-    setLoginPhone("");
+    setLoginEmail("");
+    setLoginPassword("");
+    setShowPassword(false);
     setSignupStep(1);
     setSignupName("");
     setSignupPhone("");
     setSignupEmail("");
+    setSignupPassword("");
     setSignupAddress("");
     setSignupVehicle("bike");
     setSignupVehicleNumber("");
@@ -306,7 +274,6 @@ const DeliveryAuth = () => {
     setAadharFile(null);
     setPanFile(null);
     setDlFile(null);
-    setAgreed(false);
     setProfileImageFile(null);
     setProfileImagePreview("");
   };
@@ -361,45 +328,36 @@ const DeliveryAuth = () => {
                 className="text-center mt-3"
               >
                 <h1 className="text-2xl font-black text-gray-900">
-                  {step === "otp"
-                    ? "Verify OTP"
-                    : mode === "login"
-                      ? "Partner Login"
-                      : "Partner Registration"}
+                  {mode === "login" ? "Partner Login" : "Partner Registration"}
                 </h1>
                 <p className="text-gray-500 text-sm mt-1 max-w-[240px] mx-auto">
-                  {step === "otp"
-                    ? `Enter the 4-digit code sent to +91 ${mode === "login" ? loginPhone : signupPhone}`
-                    : mode === "login"
-                      ? "Login with your registered phone number"
-                      : `Step ${signupStep} of 4: ${signupStep === 1 ? "Personal Info" : signupStep === 2 ? "Vehicle Info" : signupStep === 3 ? "Bank Info" : "Documents"}`}
+                  {mode === "login"
+                    ? "Sign in with your email and password"
+                    : `Step ${signupStep} of 4: ${signupStep === 1 ? "Personal Info" : signupStep === 2 ? "Vehicle Info" : signupStep === 3 ? "Bank Info" : "Documents"}`}
                 </p>
               </motion.div>
             </AnimatePresence>
           </div>
 
           {/* Tab Switch */}
-          {step === "form" && (
-            <div className="flex mx-6 mt-6 bg-gray-100 rounded-2xl p-1">
-              {["login", "signup"].map((m) => (
-                <button
-                  key={m}
-                  onClick={() => switchMode(m)}
-                  className={`flex-1 py-2.5 text-sm font-black rounded-xl transition-all duration-300 ${mode === m
-                    ? "bg-white text-brand-600 shadow-sm"
-                    : "text-gray-400 hover:text-gray-600"
-                    }`}
-                >
-                  {m === "login" ? "Login" : "Join Now"}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="flex mx-6 mt-6 bg-gray-100 rounded-2xl p-1">
+            {["login", "signup"].map((m) => (
+              <button
+                key={m}
+                onClick={() => switchMode(m)}
+                className={`flex-1 py-2.5 text-sm font-black rounded-xl transition-all duration-300 ${mode === m
+                  ? "bg-white text-brand-600 shadow-sm"
+                  : "text-gray-400 hover:text-gray-600"
+                  }`}
+              >
+                {m === "login" ? "Login" : "Join Now"}
+              </button>
+            ))}
+          </div>
 
           {/* Form Body */}
           <div className="p-6 pt-4">
             <AnimatePresence mode="wait">
-              {step === "form" && (
                 <motion.div
                   key={`form-${mode}`}
                   variants={slideVariants}
@@ -498,6 +456,27 @@ const DeliveryAuth = () => {
                           </div>
 
                           <div className="space-y-1.5">
+                            <label className="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">Password</label>
+                            <div className="relative">
+                              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 w-4 h-4" />
+                              <input
+                                type={showPassword ? "text" : "password"}
+                                value={signupPassword}
+                                onChange={(e) => setSignupPassword(e.target.value)}
+                                className="w-full pl-11 pr-11 py-3.5 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all"
+                                placeholder="Create password (min 6 chars)"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowPassword((prev) => !prev)}
+                                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
+                              >
+                                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
                             <label className="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">Permanent Address</label>
                             <div className="relative">
                               <MapPin className="absolute left-4 top-4 text-gray-300 w-4 h-4" />
@@ -512,8 +491,12 @@ const DeliveryAuth = () => {
 
                           <button
                             onClick={() => {
-                              if (!signupName || !signupPhone || !signupEmail || !signupAddress || !profileImageFile) {
+                              if (!signupName || !signupPhone || !signupEmail || !signupPassword || !signupAddress || !profileImageFile) {
                                 toast.error("Please fill all personal information fields and upload photo");
+                                return;
+                              }
+                              if (signupPassword.length < 6) {
+                                toast.error("Password must be at least 6 characters");
                                 return;
                               }
                               if (signupPhone.length !== 10) {
@@ -896,7 +879,7 @@ const DeliveryAuth = () => {
                               Back
                             </button>
                             <button
-                              onClick={handleSendOtp}
+                              onClick={handleAuthSubmit}
                               disabled={loading || dlVerified !== true || panVerified !== true || aadharVerified !== true}
                               className="flex-[2] py-4 bg-black  text-primary-foreground rounded-2xl text-sm font-black tracking-widest uppercase shadow-lg shadow-brand-200 hover:bg-brand-700 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
                             >
@@ -924,32 +907,49 @@ const DeliveryAuth = () => {
                   {/* ────────── LOGIN MODE ────────── */}
                   {mode === "login" && (
                     <div className="space-y-4">
-                      {/* Phone */}
+                      {/* Email */}
                       <div className="space-y-1.5">
                         <label className="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">
-                          Phone Number
+                          Email Address
                         </label>
                         <div className="relative">
-                          <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 w-4 h-4" />
-                          <span className="absolute left-10 top-1/2 -translate-y-1/2 text-gray-500 font-bold text-sm border-r border-gray-200 pr-2.5">
-                            +91
-                          </span>
+                          <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 w-4 h-4" />
                           <input
-                            type="tel"
-                            value={loginPhone}
-                            onChange={(e) => {
-                              const val = e.target.value.replace(/\D/g, "").slice(0, 10);
-                              setLoginPhone(val);
-                            }}
-                            maxLength={10}
-                            className="w-full pl-24 pr-4 py-3.5 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all placeholder:text-gray-300"
-                            placeholder="00000 00000"
+                            type="email"
+                            value={loginEmail}
+                            onChange={(e) => setLoginEmail(e.target.value)}
+                            className="w-full pl-11 pr-4 py-3.5 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all placeholder:text-gray-300"
+                            placeholder="rider@example.com"
                           />
                         </div>
                       </div>
 
+                      {/* Password */}
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">
+                          Password
+                        </label>
+                        <div className="relative">
+                          <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 w-4 h-4" />
+                          <input
+                            type={showPassword ? "text" : "password"}
+                            value={loginPassword}
+                            onChange={(e) => setLoginPassword(e.target.value)}
+                            className="w-full pl-11 pr-11 py-3.5 bg-gray-50 border border-gray-100 rounded-2xl text-sm font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all placeholder:text-gray-300"
+                            placeholder="Enter your password"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
+                          >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+
                       <button
-                        onClick={handleSendOtp}
+                        onClick={handleAuthSubmit}
                         disabled={loading}
                         className="w-full py-4 bg-black  text-primary-foreground rounded-2xl text-sm font-black tracking-widest uppercase shadow-lg shadow-brand-200 hover:bg-brand-700 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 mt-2 disabled:opacity-60"
                       >
@@ -962,93 +962,6 @@ const DeliveryAuth = () => {
                     </div>
                   )}
                 </motion.div>
-              )}
-
-              {/* ─── OTP STEP ─── */}
-              {step === "otp" && (
-                <motion.div
-                  key="otp"
-                  variants={slideVariants}
-                  initial="hidden"
-                  animate="visible"
-                  exit="exit"
-                  className="space-y-5"
-                >
-                  {/* OTP Boxes */}
-                  <div className="space-y-2 text-center">
-                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest">
-                      Enter Security Code
-                    </label>
-                    <div className="flex justify-center gap-3 pt-1">
-                      {otp.map((digit, index) => (
-                        <input
-                          key={index}
-                          id={`otp-${index}`}
-                          type="tel"
-                          maxLength={1}
-                          value={digit}
-                          onChange={(e) => handleOtpChange(index, e.target.value)}
-                          onKeyDown={(e) => handleKeyDown(index, e)}
-                          className="w-14 h-14 text-center text-2xl font-black border-2 border-gray-100 rounded-2xl focus:border-brand-500 focus:ring-4 focus:ring-brand-100 outline-none transition-all bg-gray-50 text-gray-900"
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Timer / Resend */}
-                  <div className="text-center">
-                    {timer > 0 ? (
-                      <p className="text-gray-400 text-sm font-medium">
-                        Resend code in <span className="text-brand-600 font-bold">{timer}s</span>
-                      </p>
-                    ) : (
-                      <button
-                        onClick={handleSendOtp}
-                        className="text-brand-600 font-black text-sm uppercase tracking-wide hover:underline"
-                      >
-                        Resend OTP
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Terms checkbox */}
-                  <div className="flex items-start gap-3 bg-gray-50 rounded-2xl p-4 border border-gray-100">
-                    <input
-                      id="terms"
-                      type="checkbox"
-                      checked={agreed}
-                      onChange={(e) => setAgreed(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 accent-brand-600 cursor-pointer"
-                    />
-                    <label htmlFor="terms" className="text-xs text-gray-500 leading-relaxed cursor-pointer">
-                      I confirm my phone number is correct and I agree to the{" "}
-                      <span className="text-brand-600 font-bold">Terms of Service</span> &amp;{" "}
-                      <span className="text-brand-600 font-bold">Privacy Policy</span>.
-                    </label>
-                  </div>
-
-                  {/* Verify Button */}
-                  <button
-                    onClick={handleVerifyOtp}
-                    disabled={!agreed || otp.some((d) => !d) || loading}
-                    className="w-full py-4 bg-black  text-primary-foreground rounded-2xl text-sm font-black tracking-widest uppercase shadow-lg shadow-brand-200 hover:bg-brand-700 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {loading ? (
-                      <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <>Verify &amp; Login <CheckCircle className="w-4 h-4" /></>
-                    )}
-                  </button>
-
-                  {/* Back */}
-                  <button
-                    onClick={() => { setStep("form"); setOtp(["", "", "", ""]); }}
-                    className="w-full flex items-center justify-center gap-1.5 text-gray-400 hover:text-gray-600 text-sm font-bold transition-colors"
-                  >
-                    <ChevronLeft className="w-4 h-4" /> Edit Phone Number
-                  </button>
-                </motion.div>
-              )}
             </AnimatePresence>
           </div>
         </div>

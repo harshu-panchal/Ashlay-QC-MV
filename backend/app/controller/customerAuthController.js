@@ -1,5 +1,6 @@
 import Customer from "../models/customer.js";
 import Transaction from "../models/transaction.js";
+import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import handleResponse from "../utils/helper.js";
 import {
@@ -82,6 +83,100 @@ export const verifyCustomerOTP = async (req, res) => {
                 customer: sanitizeCustomer(customer),
             }
         );
+    } catch (error) {
+        return handleResponse(res, error.statusCode || 500, error.message);
+    }
+};
+
+/* ===============================
+   SIGNUP – Email & Password
+================================ */
+export const signupCustomerWithPassword = async (req, res) => {
+    try {
+        const name = String(req.body?.name || "").trim();
+        const email = String(req.body?.email || "").trim().toLowerCase();
+        const password = String(req.body?.password || "");
+        const phone = String(req.body?.phone || "").trim();
+
+        if (!name || !email || !password) {
+            return handleResponse(res, 400, "Name, email, and password are required");
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return handleResponse(res, 400, "Please enter a valid email address");
+        }
+        if (password.length < 6) {
+            return handleResponse(res, 400, "Password must be at least 6 characters");
+        }
+
+        const existingByEmail = await Customer.findOne({ email });
+        if (existingByEmail) {
+            return handleResponse(res, 400, "An account with this email already exists");
+        }
+
+        if (phone) {
+            const existingByPhone = await Customer.findOne({ phone });
+            if (existingByPhone) {
+                return handleResponse(res, 400, "An account with this phone number already exists");
+            }
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const customer = await Customer.create({
+            name,
+            email,
+            password: hashedPassword,
+            ...(phone ? { phone } : {}),
+            isVerified: true,
+            lastLogin: new Date(),
+        });
+
+        const token = generateToken(customer);
+
+        return handleResponse(res, 201, "Account created successfully", {
+            token,
+            customer: sanitizeCustomer(customer),
+        });
+    } catch (error) {
+        return handleResponse(res, error.statusCode || 500, error.message);
+    }
+};
+
+/* ===============================
+   LOGIN – Email & Password
+================================ */
+export const loginCustomerWithPassword = async (req, res) => {
+    try {
+        const email = String(req.body?.email || "").trim().toLowerCase();
+        const password = String(req.body?.password || "");
+
+        if (!email || !password) {
+            return handleResponse(res, 400, "Email and password are required");
+        }
+
+        const customer = await Customer.findOne({ email }).select("+password");
+        if (!customer || !customer.password) {
+            return handleResponse(res, 401, "Invalid email or password");
+        }
+
+        if (customer.isActive === false) {
+            return handleResponse(res, 403, "Your account has been deactivated");
+        }
+
+        const isMatch = await bcrypt.compare(password, customer.password);
+        if (!isMatch) {
+            return handleResponse(res, 401, "Invalid email or password");
+        }
+
+        customer.isVerified = true;
+        customer.lastLogin = new Date();
+        await customer.save();
+
+        const token = generateToken(customer);
+
+        return handleResponse(res, 200, "Login successful", {
+            token,
+            customer: sanitizeCustomer(customer),
+        });
     } catch (error) {
         return handleResponse(res, error.statusCode || 500, error.message);
     }

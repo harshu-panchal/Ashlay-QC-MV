@@ -6,6 +6,7 @@ const ROLE_STORAGE_KEYS = ['auth_seller', 'auth_admin', 'auth_delivery', 'auth_c
 
 const axiosInstance = axios.create({
     baseURL: resolveApiBaseUrl(),
+    timeout: 15000,
 });
 
 // Request interceptor for API calls

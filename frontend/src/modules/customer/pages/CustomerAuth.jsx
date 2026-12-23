@@ -4,11 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@core/context/AuthContext';
 import { useSettings } from '@core/context/SettingsContext';
 import {
-    Phone,
-    ShieldCheck,
+    Mail,
+    Lock,
+    Eye,
+    EyeOff,
     User,
-    ChevronRight,
-    ChevronLeft
+    ChevronRight
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { customerApi } from '../services/customerApi';
@@ -21,8 +22,7 @@ const CustomerAuth = () => {
     const [showSplash, setShowSplash] = useState(true);
     const [isLogin, setIsLogin] = useState(true);
     const [isLoading, setIsLoading] = useState(false);
-    const [showOtp, setShowOtp] = useState(false);
-    const [timer, setTimer] = useState(0);
+    const [showPassword, setShowPassword] = useState(false);
     const { login } = useAuth();
     const { settings } = useSettings();
     const appName = settings?.appName || 'Ashlay';
@@ -36,62 +36,50 @@ const CustomerAuth = () => {
     }, []);
 
     const [formData, setFormData] = useState({
-        phone: '',
-        otp: '',
+        email: '',
+        password: '',
         name: ''
     });
 
-    useEffect(() => {
-        let interval;
-        if (timer > 0) {
-            interval = setInterval(() => setTimer(t => t - 1), 1000);
-        }
-        return () => clearInterval(interval);
-    }, [timer]);
-
-    const handleSendOtp = async (e) => {
+    const handleSubmit = async (e) => {
         e?.preventDefault();
-        if (formData.phone.length !== 10) {
-            toast.error('Enter valid 10-digit number');
-            return;
-        }
-        setIsLoading(true);
-        try {
-            if (isLogin) {
-                await customerApi.sendLoginOtp({ phone: formData.phone });
-            } else {
-                await customerApi.sendSignupOtp({ name: formData.name, phone: formData.phone });
-            }
-            setShowOtp(true);
-            setTimer(30);
-            toast.success('OTP sent!');
-        } catch (error) {
-            toast.error('Failed to send OTP');
-        } finally {
-            setIsLoading(false);
-        }
-    };
+        const email = formData.email.trim().toLowerCase();
+        const password = formData.password;
 
-    const handleVerifyOtp = async (e) => {
-        e.preventDefault();
-        if (formData.otp.length !== 4) {
-            toast.error('Enter 4-digit code');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            toast.error('Enter a valid email address');
             return;
         }
+        if (password.length < 6) {
+            toast.error('Password must be at least 6 characters');
+            return;
+        }
+        if (!isLogin && !formData.name.trim()) {
+            toast.error('Please enter your full name');
+            return;
+        }
+
         setIsLoading(true);
         try {
-            const response = await customerApi.verifyOtp({ phone: formData.phone, otp: formData.otp });
+            const response = isLogin
+                ? await customerApi.login({ email, password })
+                : await customerApi.signup({ name: formData.name.trim(), email, password });
             const { token, customer } = response.data.result;
             login({ ...customer, token, role: 'customer' });
-            toast.success('Successfully Logged In!');
+            toast.success(isLogin ? 'Successfully Logged In!' : 'Account Created!');
             navigate('/');
         } catch (error) {
             const apiMessage = error?.response?.data?.message;
-            toast.error(apiMessage || 'Invalid OTP');
+            toast.error(apiMessage || (isLogin ? 'Invalid email or password' : 'Failed to create account'));
         } finally {
             setIsLoading(false);
         }
     };
+
+    const isFormValid =
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) &&
+        formData.password.length >= 6 &&
+        (isLogin || formData.name.trim().length > 0);
 
     return (
         <div className="min-h-screen w-full relative flex items-center justify-center font-inter overflow-hidden">
@@ -205,180 +193,139 @@ const CustomerAuth = () => {
 
                     {/* Authentication Form Block */}
                     <div className="px-6 pt-4 pb-10">
-                        <AnimatePresence mode="wait">
-                            {!showOtp ? (
-                                <motion.div
-                                    key="main-form"
-                                    initial={{ opacity: 0, y: 20 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, x: -20 }}
-                                    className="space-y-5"
+                        <motion.div
+                            key="main-form"
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="space-y-5"
+                        >
+                            {/* App Style Tab Switcher */}
+                            <div className="flex bg-slate-50 rounded-2xl p-1.5 border border-slate-100/85 shadow-inner">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsLogin(true)}
+                                    className={`flex-1 py-3 text-xs font-black uppercase tracking-widest rounded-xl transition-all ${isLogin ? 'bg-[#061939] text-white shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
                                 >
-                                    {/* App Style Tab Switcher */}
-                                    <div className="flex bg-slate-50 rounded-2xl p-1.5 border border-slate-100/85 shadow-inner">
-                                        <button
-                                            onClick={() => setIsLogin(true)}
-                                            className={`flex-1 py-3 text-xs font-black uppercase tracking-widest rounded-xl transition-all ${isLogin ? 'bg-[#061939] text-white shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
-                                        >
-                                            Login
-                                        </button>
-                                        <button
-                                            onClick={() => setIsLogin(false)}
-                                            className={`flex-1 py-3 text-xs font-black uppercase tracking-widest rounded-xl transition-all ${!isLogin ? 'bg-[#061939] text-white shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
-                                        >
-                                            Sign Up
-                                        </button>
-                                    </div>
-
-                                    <div className="space-y-2 text-center">
-                                        <h3 className="text-xl font-black text-[#061939] tracking-tight">
-                                            {isLogin ? 'Welcome Back!' : 'Create Account'}
-                                        </h3>
-                                        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest leading-none">
-                                            OTP will be sent for verification
-                                        </p>
-                                    </div>
-
-                                    <form onSubmit={handleSendOtp} className="space-y-4">
-                                        {!isLogin && (
-                                            <div className="relative group">
-                                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 transition-colors">
-                                                    <User size={18} className="group-focus-within:text-[#061939]" />
-                                                </div>
-                                                <input
-                                                    required
-                                                    name="name"
-                                                    placeholder="Full Name"
-                                                    className="w-full bg-slate-50 border border-slate-100 rounded-2xl pl-12 pr-4 py-4 text-sm font-bold text-slate-800 outline-none focus:bg-white transition-all focus:border-[#061939]"
-                                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                                    onFocus={(e) => e.target.style.borderColor = '#061939'}
-                                                    onBlur={(e) => e.target.style.borderColor = '#F3F4F6'}
-                                                />
-                                            </div>
-                                        )}
-                                        <div className="relative group">
-                                            <div className="absolute left-5 top-1/2 -translate-y-1/2 font-black text-sm text-slate-400 border-r border-slate-200 pr-3 h-5 flex items-center">
-                                                +91
-                                            </div>
-                                            <input
-                                                required
-                                                name="phone"
-                                                maxLength={10}
-                                                placeholder="Mobile Number"
-                                                className="w-full bg-slate-50 border border-slate-100 rounded-2xl pl-[74px] pr-4 py-4 text-sm font-bold text-slate-800 outline-none focus:bg-white transition-all focus:border-[#061939]"
-                                                value={formData.phone}
-                                                onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '') })}
-                                                onFocus={(e) => e.target.style.borderColor = '#061939'}
-                                                onBlur={(e) => e.target.style.borderColor = '#F3F4F6'}
-                                            />
-                                        </div>
-
-                                        <button
-                                            type="submit"
-                                            disabled={isLoading || formData.phone.length !== 10}
-                                            className={`w-full py-4 rounded-[20px] text-sm font-semibold tracking-normal flex items-center justify-center gap-3 active:scale-95 transition-all font-inter ${
-                                                formData.phone.length === 10
-                                                    ? "bg-gradient-to-r from-[#061939] via-[#0E2C5E] to-[#061939] text-white shadow-[0_12px_25px_rgba(6,25,57,0.2)] hover:shadow-[0_15px_35px_rgba(6,25,57,0.3)]"
-                                                    : "bg-slate-100 text-slate-400 cursor-not-allowed shadow-none"
-                                            }`}
-                                        >
-                                            {isLoading ? 'Verifying...' : 'Continue'}
-                                            <ChevronRight size={18} />
-                                        </button>
-                                    </form>
-
-                                    {/* Legal Agreement Footer */}
-                                    <div className="pt-2 flex flex-col items-center gap-1">
-                                        <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest text-center">
-                                            By continuing, you agree to our
-                                        </p>
-                                        <div className="flex items-center gap-1.5 underline decoration-slate-200 underline-offset-4">
-                                            <button 
-                                                onClick={() => navigate('/terms')}
-                                                className="text-[10px] font-black uppercase tracking-widest hover:text-[#0E2C5E] transition-colors text-[#061939]"
-                                            >
-                                                Terms & Condition
-                                            </button>
-                                            <span className="text-[8px] text-slate-300">•</span>
-                                            <button 
-                                                onClick={() => navigate('/privacy-policy')}
-                                                className="text-[10px] font-black uppercase tracking-widest hover:text-[#0E2C5E] transition-colors text-[#061939]"
-                                            >
-                                                Privacy Policy
-                                            </button>
-                                        </div>
-                                    </div>
-                                </motion.div>
-                            ) : (
-                                <motion.div
-                                    key="otp-view"
-                                    initial={{ opacity: 0, x: 20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    className="space-y-10"
+                                    Login
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsLogin(false)}
+                                    className={`flex-1 py-3 text-xs font-black uppercase tracking-widest rounded-xl transition-all ${!isLogin ? 'bg-[#061939] text-white shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
                                 >
-                                    <div className="flex items-center gap-4">
-                                        <button
-                                            onClick={() => setShowOtp(false)}
-                                            className="w-10 h-10 bg-slate-50 border border-slate-100 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"
-                                        >
-                                            <ChevronLeft size={20} />
-                                        </button>
-                                        <div className="font-inter">
-                                            <h3 className="text-xl font-black text-[#061939] tracking-tight font-inter">Enter OTP</h3>
-                                            <p className="text-[10px] font-black tracking-widest text-slate-400 uppercase font-inter">+91 {formData.phone}</p>
+                                    Sign Up
+                                </button>
+                            </div>
+
+                            <div className="space-y-2 text-center">
+                                <h3 className="text-xl font-black text-[#061939] tracking-tight">
+                                    {isLogin ? 'Welcome Back!' : 'Create Account'}
+                                </h3>
+                                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest leading-none">
+                                    {isLogin ? 'Sign in with email & password' : 'Sign up with email & password'}
+                                </p>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="space-y-4">
+                                {!isLogin && (
+                                    <div className="relative group">
+                                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 transition-colors">
+                                            <User size={18} className="group-focus-within:text-[#061939]" />
                                         </div>
+                                        <input
+                                            required
+                                            name="name"
+                                            placeholder="Full Name"
+                                            className="w-full bg-slate-50 border border-slate-100 rounded-2xl pl-12 pr-4 py-4 text-sm font-bold text-slate-800 outline-none focus:bg-white transition-all focus:border-[#061939]"
+                                            value={formData.name}
+                                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                            onFocus={(e) => e.target.style.borderColor = '#061939'}
+                                            onBlur={(e) => e.target.style.borderColor = '#F3F4F6'}
+                                        />
                                     </div>
+                                )}
 
-                                    <form onSubmit={handleVerifyOtp} className="space-y-10 font-inter">
-                                        <div className="flex justify-between gap-3 px-1">
-                                            {[...Array(4)].map((_, i) => (
-                                                <input
-                                                    key={i}
-                                                    type="tel"
-                                                    maxLength={1}
-                                                    className="w-14 h-16 bg-white border-2 border-slate-200 rounded-3xl text-center text-2xl font-black outline-none shadow-[0_12px_35px_rgba(6,25,57,0.15)] focus:bg-white focus:border-[#061939] focus:shadow-[0_18px_45px_rgba(6,25,57,0.25)] transition-all font-inter"
-                                                    style={{ color: '#061939' }}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Backspace' && !e.target.value && i > 0) {
-                                                            e.target.previousElementSibling.focus();
-                                                        }
-                                                    }}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        if (val && i < 3) (e.target.nextElementSibling).focus();
-                                                        const otpArr = formData.otp.split('');
-                                                        otpArr[i] = val;
-                                                        setFormData({ ...formData, otp: otpArr.join('') });
-                                                    }}
-                                                    onFocus={(e) => e.target.style.borderColor = '#061939'}
-                                                    onBlur={(e) => e.target.style.borderColor = ''}
-                                                />
-                                            ))}
-                                        </div>
+                                <div className="relative group">
+                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 transition-colors">
+                                        <Mail size={18} className="group-focus-within:text-[#061939]" />
+                                    </div>
+                                    <input
+                                        required
+                                        type="email"
+                                        name="email"
+                                        placeholder="Email Address"
+                                        className="w-full bg-slate-50 border border-slate-100 rounded-2xl pl-12 pr-4 py-4 text-sm font-bold text-slate-800 outline-none focus:bg-white transition-all focus:border-[#061939]"
+                                        value={formData.email}
+                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                        onFocus={(e) => e.target.style.borderColor = '#061939'}
+                                        onBlur={(e) => e.target.style.borderColor = '#F3F4F6'}
+                                    />
+                                </div>
 
-                                        <div className="space-y-4">
-                                            <button
-                                                type="submit"
-                                                disabled={isLoading}
-                                                className="w-full text-white py-4 rounded-[20px] text-sm font-semibold tracking-normal flex items-center justify-center gap-3 active:scale-95 transition-all bg-gradient-to-r from-[#061939] via-[#0E2C5E] to-[#061939] shadow-[0_12px_25px_rgba(6,25,57,0.2)] hover:shadow-[0_15px_35px_rgba(6,25,57,0.3)] font-inter"
-                                            >
-                                                {isLoading ? 'Authenticating...' : `Enter ${appName}`}
-                                            </button>
-                                            <div className="flex justify-center">
-                                                <button
-                                                    type="button"
-                                                    disabled={timer > 0}
-                                                    onClick={handleSendOtp}
-                                                    className={`text-[10px] font-black uppercase tracking-widest ${timer > 0 ? 'text-slate-300' : 'underline text-[#061939] hover:text-[#0E2C5E]'}`}
-                                                >
-                                                    {timer > 0 ? `Resend Code in ${timer}s` : 'Resend Now'}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </form>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
+                                <div className="relative group">
+                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 transition-colors">
+                                        <Lock size={18} className="group-focus-within:text-[#061939]" />
+                                    </div>
+                                    <input
+                                        required
+                                        type={showPassword ? 'text' : 'password'}
+                                        name="password"
+                                        minLength={6}
+                                        placeholder="Password (min 6 chars)"
+                                        className="w-full bg-slate-50 border border-slate-100 rounded-2xl pl-12 pr-12 py-4 text-sm font-bold text-slate-800 outline-none focus:bg-white transition-all focus:border-[#061939]"
+                                        value={formData.password}
+                                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                                        onFocus={(e) => e.target.style.borderColor = '#061939'}
+                                        onBlur={(e) => e.target.style.borderColor = '#F3F4F6'}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((prev) => !prev)}
+                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#061939]"
+                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    >
+                                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                    </button>
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    disabled={isLoading || !isFormValid}
+                                    className={`w-full py-4 rounded-[20px] text-sm font-semibold tracking-normal flex items-center justify-center gap-3 active:scale-95 transition-all font-inter ${
+                                        isFormValid
+                                            ? "bg-gradient-to-r from-[#061939] via-[#0E2C5E] to-[#061939] text-white shadow-[0_12px_25px_rgba(6,25,57,0.2)] hover:shadow-[0_15px_35px_rgba(6,25,57,0.3)]"
+                                            : "bg-slate-100 text-slate-400 cursor-not-allowed shadow-none"
+                                    }`}
+                                >
+                                    {isLoading ? (isLogin ? 'Signing in...' : 'Creating account...') : (isLogin ? 'Sign In' : 'Create Account')}
+                                    <ChevronRight size={18} />
+                                </button>
+                            </form>
+
+                            {/* Legal Agreement Footer */}
+                            <div className="pt-2 flex flex-col items-center gap-1">
+                                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest text-center">
+                                    By continuing, you agree to our
+                                </p>
+                                <div className="flex items-center gap-1.5 underline decoration-slate-200 underline-offset-4">
+                                    <button 
+                                        type="button"
+                                        onClick={() => navigate('/terms')}
+                                        className="text-[10px] font-black uppercase tracking-widest hover:text-[#0E2C5E] transition-colors text-[#061939]"
+                                    >
+                                        Terms & Condition
+                                    </button>
+                                    <span className="text-[8px] text-slate-300">•</span>
+                                    <button 
+                                        type="button"
+                                        onClick={() => navigate('/privacy-policy')}
+                                        className="text-[10px] font-black uppercase tracking-widest hover:text-[#0E2C5E] transition-colors text-[#061939]"
+                                    >
+                                        Privacy Policy
+                                    </button>
+                                </div>
+                            </div>
+                        </motion.div>
                     </div>
 
                 </div>

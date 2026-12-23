@@ -63,6 +63,11 @@ function labelsFromKey(key = "") {
   };
 }
 
+function getReadyRedis() {
+  const redis = getRedisClient();
+  return redis && redis.status === "ready" ? redis : null;
+}
+
 /**
  * Get cached value
  * @param {string} key - Cache key
@@ -74,7 +79,7 @@ export async function get(key) {
   }
   
   try {
-    const redis = getRedisClient();
+    const redis = getReadyRedis();
     if (!redis) return null;
     
     const data = await redis.get(key);
@@ -110,7 +115,7 @@ export async function set(key, value, ttlSeconds) {
   }
   
   try {
-    const redis = getRedisClient();
+    const redis = getReadyRedis();
     if (!redis) return;
     
     if (ttlSeconds <= 0) {
@@ -143,7 +148,7 @@ export async function del(key) {
   }
   
   try {
-    const redis = getRedisClient();
+    const redis = getReadyRedis();
     if (!redis) return;
     
     await redis.del(key);
@@ -169,7 +174,7 @@ export async function delPattern(pattern) {
   }
   
   try {
-    const redis = getRedisClient();
+    const redis = getReadyRedis();
     if (!redis) return 0;
     
     let cursor = "0";

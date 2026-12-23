@@ -1,6 +1,8 @@
 import axiosInstance from "@core/api/axios";
 
 export const deliveryApi = {
+  login: (data) => axiosInstance.post("/delivery/login", data),
+  signup: (data) => axiosInstance.post("/delivery/signup", data),
   sendLoginOtp: (data) => axiosInstance.post("/delivery/send-login-otp", data),
   sendSignupOtp: (data) =>
     axiosInstance.post("/delivery/send-signup-otp", data),

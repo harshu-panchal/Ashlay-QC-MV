@@ -205,6 +205,7 @@ const Home = () => {
   const [pendingReturn, setPendingReturn] = useState(null);
   const [offerSections, setOfferSections] = useState(() => cachedHomePageData?.offerSections || []);
   const [noServiceData, setNoServiceData] = useState(null);
+  const [apiError, setApiError] = useState(null);
 
   useEffect(() => {
     productsRef.current = products || [];
@@ -258,6 +259,7 @@ const Home = () => {
       }
     }
     setIsLoading(true);
+    setApiError(null);
     try {
       const hasValidLocation = Number.isFinite(currentLocation?.latitude) && Number.isFinite(currentLocation?.longitude);
       const productParams = { limit: 20 };
@@ -351,7 +353,14 @@ const Home = () => {
       if (nextHomeData.experienceSections?.length > 0) {
         await hydrateSelectedSectionProducts(nextHomeData.experienceSections);
       }
-    } catch (error) { console.error("Error:", error); } finally { setIsLoading(false); }
+    } catch (error) {
+      console.error("Error:", error);
+      setApiError(
+        error?.code === "ECONNABORTED"
+          ? "Server is taking too long to respond. Please try again."
+          : "Unable to connect to the server. Please check your connection and try again."
+      );
+    } finally { setIsLoading(false); }
   };
 
   const hydrateSelectedSectionProducts = async (sections = []) => {
@@ -464,7 +473,30 @@ const Home = () => {
 
       <QuickCategorySlider categories={effectiveQuickCategories} onCategoryClick={(id, name) => navigate(`/category/${id}`, { state: { categoryName: name } })} />
 
-      {products.length === 0 && !isLoading ? (
+      {isLoading && products.length === 0 ? (
+        <div className="px-4 py-4 space-y-6 animate-pulse">
+          <div className="h-40 md:h-52 w-full rounded-2xl bg-slate-200" />
+          <div className="grid grid-cols-5 gap-3">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex flex-col items-center gap-2">
+                <div className="h-14 w-14 rounded-full bg-slate-200" />
+                <div className="h-2.5 w-12 rounded bg-slate-200" />
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-52 rounded-xl bg-slate-200" />
+            ))}
+          </div>
+        </div>
+      ) : apiError && products.length === 0 ? (
+        <div className="flex flex-col items-center justify-center pt-16 pb-24 px-6">
+          <h3 className="text-xl md:text-2xl font-black text-slate-800 text-center tracking-tight">Connection <span className="text-primary">Issue</span></h3>
+          <p className="text-slate-500 font-medium max-w-xs text-center mt-2 text-sm md:text-base">{apiError}</p>
+          <button onClick={() => fetchData({ forceRefresh: true })} className="mt-6 px-8 py-3 bg-primary text-black font-bold rounded-xl uppercase text-xs tracking-widest transition-all active:scale-95 shadow-lg shadow-primary/20">Retry</button>
+        </div>
+      ) : products.length === 0 && !isLoading ? (
         <div className="flex flex-col items-center justify-center pt-12 pb-24 px-6">
           <div className="w-48 h-48 md:w-64 md:h-64 mb-6 opacity-80">{noServiceData && <Lottie animationData={noServiceData} loop={true} />}</div>
           <h3 className="text-2xl md:text-3xl font-black text-slate-800 text-center tracking-tight">Service <span className="text-primary">Unavailable</span></h3>

@@ -30,7 +30,7 @@ export function getClientIp(req) {
 
 async function incrementCount({ key, windowSec }) {
   const redis = getRedisClient();
-  if (redis) {
+  if (redis && redis.status === "ready") {
     try {
       const [count] = await Promise.all([
         redis.incr(key),

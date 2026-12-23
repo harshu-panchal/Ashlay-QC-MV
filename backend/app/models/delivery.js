@@ -22,7 +22,15 @@ const deliverySchema = new mongoose.Schema(
 
         email: {
             type: String,
+            lowercase: true,
             trim: true,
+            unique: true,
+            sparse: true,
+        },
+
+        password: {
+            type: String,
+            select: false,
         },
 
         address: {

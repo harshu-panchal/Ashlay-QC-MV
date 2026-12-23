@@ -3,6 +3,8 @@ import {
   signupDelivery,
   loginDelivery,
   verifyDeliveryOTP,
+  signupDeliveryWithPassword,
+  loginDeliveryWithPassword,
   getDeliveryProfile,
   updateDeliveryProfile,
 } from "../controller/deliveryAuthController.js";
@@ -25,6 +27,8 @@ import multer from "multer";
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
+router.post("/signup", upload.any(), signupDeliveryWithPassword);
+router.post("/login", loginDeliveryWithPassword);
 router.post(
   "/send-signup-otp",
   upload.any(),
